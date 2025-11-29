@@ -1,0 +1,401 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Frontend Code Generator</title>
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Configure Tailwind for Inter font and simple theming -->
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                    },
+                    colors: {
+                        'primary': '#4f46e5', // Indigo
+                        'secondary': '#6366f1',
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        /* Base structure: Header + Main Grid */
+        body {
+            display: flex;
+            flex-direction: column;
+            min-height: 100vh;
+        }
+        .main-content {
+            flex-grow: 1;
+            padding: 1rem 1.5rem; /* Padding for main content */
+            display: flex; /* Use flex for vertical centering */
+            justify-content: center;
+            align-items: center;
+            width: 100%;
+        }
+
+        /* Desktop Layout: Single Column (Preview takes all space) */
+        @media (min-width: 1024px) {
+            .main-content {
+                /* Remove grid columns, use full width */
+                max-width: 100%; 
+                padding: 2rem 4rem; 
+            }
+        }
+
+        /* Phone Size Simulation for Preview Container */
+        .preview-content {
+            display: flex;
+            justify-content: center; 
+            align-items: center; 
+            width: 100%;
+            height: 100%;
+        }
+
+        .phone-frame {
+            /* Define typical phone dimensions for a centered view */
+            max-width: 400px; 
+            width: 100%;
+            /* Make height responsive relative to its container */
+            height: 90vh; 
+            max-height: 800px; 
+            overflow: hidden;
+            background-color: #000;
+            border: 12px solid #333; 
+            border-radius: 36px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.3);
+        }
+
+        /* Preview Iframe */
+        #preview-iframe {
+            width: 100%;
+            height: 100%;
+            border: none;
+            background-color: white;
+            border-radius: 0;
+        }
+
+        /* Spinner animation */
+        .spinner {
+            border: 4px solid rgba(255, 255, 255, 0.3);
+            border-top: 4px solid #fff;
+            border-radius: 50%;
+            width: 24px;
+            height: 24px;
+            animation: spin 1s linear infinite;
+            display: inline-block;
+        }
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+
+        /* Modal specific styles */
+        .modal {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background-color: rgba(0, 0, 0, 0.8);
+            z-index: 50;
+            display: none; /* Controlled by JS */
+            justify-content: center;
+            align-items: center;
+        }
+        .modal-content {
+            width: 90%;
+            max-width: 1000px;
+            height: 90%;
+            background-color: #1f2937; /* Dark background for code */
+            border-radius: 0.75rem;
+            box-shadow: 0 10px 25px rgba(0,0,0,0.5);
+            display: flex;
+            flex-direction: column;
+            padding: 1.5rem;
+        }
+    </style>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+</head>
+<body class="bg-gray-50 font-sans text-gray-800">
+
+    <!-- Persistent Header/Top Bar (Now includes all controls) -->
+    <header class="bg-white shadow-md p-4 sticky top-0 z-10">
+        <div class="max-w-7xl mx-auto flex flex-col space-y-4">
+            <!-- Title and Action Buttons -->
+            <div class="flex flex-col lg:flex-row justify-between items-start lg:items-center space-y-3 lg:space-y-0">
+                <h1 class="text-2xl font-bold text-primary mr-6">AI Frontend Code Generator</h1>
+                
+                <!-- Output Action Buttons -->
+                <div class="flex space-x-3 w-full lg:w-auto">
+                    <!-- New Button to view the source code -->
+                    <button id="view-source-button" onclick="showCodeModal()" class="flex-1 lg:flex-none px-4 py-2 bg-gray-500 text-white font-semibold rounded-lg shadow-md hover:bg-gray-600 transition duration-200 disabled:opacity-50 text-sm" disabled>View Source Code</button>
+                    
+                    <button id="copy-button" onclick="copyCode()" class="flex-1 lg:flex-none px-4 py-2 bg-green-500 text-white font-semibold rounded-lg shadow-md hover:bg-green-600 transition duration-200 disabled:opacity-50 text-sm" disabled>Copy Code</button>
+                    <button id="open-button" onclick="openNewWindow()" class="flex-1 lg:flex-none px-4 py-2 bg-blue-500 text-white font-semibold rounded-lg shadow-md hover:bg-blue-600 transition duration-200 disabled:opacity-50 text-sm" disabled>Open in New Window</button>
+                </div>
+            </div>
+
+            <!-- Prompt Input and Generate Button -->
+            <div class="flex flex-col lg:flex-row space-y-3 lg:space-y-0 lg:space-x-3 items-stretch">
+                <textarea id="prompt-input" rows="2" class="flex-grow w-full p-2 border border-gray-300 rounded-lg focus:ring-secondary focus:border-secondary transition duration-150 shadow-inner resize-none" placeholder="Describe the component you want to build (e.g., A responsive pricing table with 3 columns, using bold colors)." required></textarea>
+                
+                <button id="generate-button" onclick="generateCode()" class="w-full lg:w-auto px-6 py-3 bg-primary text-white font-semibold rounded-lg shadow-md hover:bg-secondary transition duration-200 disabled:opacity-50 flex items-center justify-center">
+                    <span id="button-text">Generate Code</span>
+                    <span id="loading-spinner" class="spinner ml-2 hidden"></span>
+                </button>
+            </div>
+
+            <div id="status-message" class="text-sm font-medium text-gray-600 text-center pt-1">Ready to build!</div>
+        </div>
+    </header>
+
+    <!-- Main Content Area: Now only contains the large Preview Area -->
+    <div class="main-content">
+
+        <!-- Preview Area (Now takes up almost all screen space) -->
+        <div class="preview-area flex flex-col justify-center items-center p-4 h-full w-full">
+            <h2 class="text-2xl font-bold text-primary mb-6">Live Preview (Mobile View)</h2>
+            
+            <div class="preview-content">
+                <!-- Phone Frame Wrapper -->
+                <div class="phone-frame shadow-2xl">
+                    <!-- Iframe for code preview -->
+                    <iframe id="preview-iframe" title="Code Preview"></iframe>
+                </div>
+            </div>
+        </div>
+
+    </div>
+
+    <!-- Source Code Modal -->
+    <div id="code-modal" class="modal">
+        <div class="modal-content">
+            <div class="flex justify-between items-center mb-4">
+                <h3 class="text-2xl font-bold text-white">Generated HTML Source Code</h3>
+                <button onclick="hideCodeModal()" class="px-4 py-2 bg-red-500 text-white rounded-lg hover:bg-red-600 transition">Close</button>
+            </div>
+            
+            <!-- Code display area -->
+            <pre id="code-display" class="flex-grow overflow-auto p-4 bg-gray-800 text-green-400 rounded-lg text-sm font-mono whitespace-pre-wrap"></pre>
+
+            <!-- Hidden textarea for easy copy functionality -->
+            <textarea id="code-output-hidden" class="hidden"></textarea>
+        </div>
+    </div>
+
+    <script type="module">
+        // Global variables for API communication
+        const API_KEY = ""; // Automatically provided by the environment
+        const MODEL_NAME = "gemini-2.5-flash-preview-09-2025";
+        const API_URL = `https://generativelanguage.googleapis.com/v1beta/models/${MODEL_NAME}:generateContent?key=${API_KEY}`;
+        
+        // DOM Elements
+        const promptInput = document.getElementById('prompt-input');
+        const codeOutputHidden = document.getElementById('code-output-hidden'); // The hidden element to hold the code
+        const codeDisplay = document.getElementById('code-display'); // The element in the modal to display the code
+        const previewIframe = document.getElementById('preview-iframe');
+        const generateButton = document.getElementById('generate-button');
+        const copyButton = document.getElementById('copy-button');
+        const openButton = document.getElementById('open-button');
+        const viewSourceButton = document.getElementById('view-source-button');
+        const statusMessage = document.getElementById('status-message');
+        const loadingSpinner = document.getElementById('loading-spinner');
+        const buttonText = document.getElementById('button-text');
+        const codeModal = document.getElementById('code-modal');
+
+        // System Instruction for Code Generation
+        const CODE_SYSTEM_INSTRUCTION = `You are a professional front-end web developer. Your task is to generate a complete, self-contained HTML file (including all necessary HTML, head, and body tags) based on the user's request. 
+        All CSS must be included within <style> tags in the <head> or applied using Tailwind CSS classes loaded via CDN (recommended). 
+        All JavaScript must be included within <script> tags at the end of the <body>. 
+        The generated code must be a single, runnable HTML file. Do not include external CSS or JS files other than the Tailwind CDN. 
+        Generate ONLY the complete HTML code block and nothing else. Ensure the design is highly responsive and looks good on a 400px wide mobile viewport.`;
+
+        /**
+         * Utility function for exponential backoff retry logic.
+         */
+        async function fetchWithRetry(fn, maxRetries = 5, delay = 1000) {
+            for (let i = 0; i < maxRetries; i++) {
+                try {
+                    const response = await fn();
+                    if (response.ok) {
+                        return response;
+                    }
+                    if (response.status === 429 || response.status >= 500) {
+                        throw new Error(`Server error or rate limit, status: ${response.status}`);
+                    }
+                    throw new Error(`API returned an error status: ${response.status}`);
+                } catch (error) {
+                    if (i === maxRetries - 1) {
+                        throw error;
+                    }
+                    const sleepTime = delay * Math.pow(2, i);
+                    await new Promise(resolve => setTimeout(resolve, sleepTime));
+                }
+            }
+        }
+
+        /**
+         * Renders the generated HTML inside the iframe for a live preview.
+         * @param {string} htmlContent - The raw HTML code to display.
+         */
+        function updatePreview(htmlContent) {
+            const doc = previewIframe.contentWindow.document;
+            doc.open();
+            doc.write(htmlContent);
+            doc.close();
+        }
+        
+        /**
+         * Shows the modal displaying the generated source code.
+         */
+        window.showCodeModal = () => {
+            codeDisplay.textContent = codeOutputHidden.value;
+            codeModal.style.display = 'flex';
+        };
+
+        /**
+         * Hides the modal displaying the generated source code.
+         */
+        window.hideCodeModal = () => {
+            codeModal.style.display = 'none';
+        };
+
+        /**
+         * Handles code generation request.
+         */
+        window.generateCode = async () => {
+            const prompt = promptInput.value.trim();
+            if (!prompt) {
+                statusMessage.textContent = "Please enter a description for the code you want to generate.";
+                return;
+            }
+
+            // Reset UI state
+            codeOutputHidden.value = '';
+            codeDisplay.textContent = '';
+            statusMessage.textContent = '';
+            copyButton.disabled = true;
+            openButton.disabled = true;
+            viewSourceButton.disabled = true;
+            generateButton.disabled = true;
+            loadingSpinner.classList.remove('hidden');
+            buttonText.textContent = "Generating...";
+
+            const payload = {
+                contents: [{ parts: [{ text: prompt }] }],
+                systemInstruction: {
+                    parts: [{ text: CODE_SYSTEM_INSTRUCTION }]
+                },
+            };
+
+            const options = {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            };
+
+            try {
+                const response = await fetchWithRetry(() => fetch(API_URL, options));
+                const result = await response.json();
+
+                const candidate = result.candidates?.[0];
+                const generatedText = candidate?.content?.parts?.[0]?.text;
+                const finishReason = candidate?.finishReason; 
+
+                if (!generatedText) {
+                    const errorDetails = finishReason 
+                        ? `Model finished with reason: ${finishReason}. (Safety Block)` 
+                        : `API response structure was unexpected or content was empty.`;
+                        
+                    throw new Error(errorDetails);
+                }
+
+                // Clean up the text: remove markdown fencing if present
+                let cleanCode = generatedText.replace(/```html\n|```/g, '').trim();
+
+                codeOutputHidden.value = cleanCode; // Store the code in the hidden textarea
+                updatePreview(cleanCode);
+
+                statusMessage.textContent = "Code generated successfully! Preview is ready.";
+                copyButton.disabled = false;
+                openButton.disabled = false;
+                viewSourceButton.disabled = false;
+
+            } catch (error) {
+                console.error("Generation failed:", error);
+                statusMessage.textContent = `Error: Failed to generate code. ${error.message}. Please try again.`;
+                codeOutputHidden.value = `<!-- Failed to generate code. Error: ${error.message} -->`;
+                updatePreview(`<h1>Error</h1><p>Failed to generate content: ${error.message}</p>`);
+            } finally {
+                generateButton.disabled = false;
+                loadingSpinner.classList.add('hidden');
+                buttonText.textContent = "Generate Code";
+            }
+        }
+        
+        /**
+         * Copies the generated code to the clipboard.
+         */
+        window.copyCode = () => {
+            const code = codeOutputHidden.value;
+            if (!code || code.startsWith('<!-- Failed to generate code')) {
+                statusMessage.textContent = "No valid code to copy.";
+                return;
+            }
+
+            // Use the hidden textarea for copying
+            codeOutputHidden.select();
+            try {
+                document.execCommand('copy');
+                statusMessage.textContent = "Code copied to clipboard!";
+            } catch (err) {
+                statusMessage.textContent = "Copying failed. Please copy manually.";
+            }
+
+            // Deselect the text
+            if (window.getSelection) {
+                window.getSelection().removeAllRanges();
+            } else if (document.selection) {
+                document.selection.empty();
+            }
+        }
+
+        /**
+         * Opens the generated HTML in a new window using a Blob URL.
+         */
+        window.openNewWindow = () => {
+            const code = codeOutputHidden.value;
+            if (!code || code.startsWith('<!-- Failed to generate code')) {
+                statusMessage.textContent = "No valid code to open.";
+                return;
+            }
+
+            try {
+                const blob = new Blob([code], { type: 'text/html' });
+                const url = URL.createObjectURL(blob);
+                window.open(url, '_blank');
+                statusMessage.textContent = "Code opened in a new browser tab.";
+            } catch (error) {
+                console.error("Failed to open new window:", error);
+                statusMessage.textContent = "Failed to create and open the Blob URL.";
+            }
+        }
+
+        // Initialize with a default placeholder in the preview
+        window.onload = () => {
+             updatePreview(`
+                <div class="p-8 text-center text-gray-400">
+                    <h2 class="text-xl font-bold mb-2">Build Your Mobile Component</h2>
+                    <p class="mt-2">Enter your prompt in the top bar and click 'Generate Code' to see the mobile-friendly live preview here.</p>
+                </div>
+            `);
+        }
+    </script>
+</body>
+</html>
+
